@@ -790,7 +790,7 @@ MonoBehaviour:
   data: {fileID: 0}
   stepNameText: {fileID: 6156936364967281432}
   stepDescriptionText: {fileID: 7980866352965510300}
-  actionContent: {fileID: 8172886038564139035}
+  actionContent: {fileID: 1636712366275118127}
   nowStep: 0
 --- !u!1 &4015696362141214968
 GameObject:

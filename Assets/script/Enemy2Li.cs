@@ -1,8 +1,9 @@
-using System.Collections;
-using UnityEngine;
+﻿using UnityEngine;
 
 public class Enemy2Li : Unit
 {
+    private Unit chaseTarget;
+
     public override void StairSelect()
     {
         string stair = "SwordAttack";
@@ -11,16 +12,27 @@ public class Enemy2Li : Unit
         newStair.stepSetting();
         newStair.unit = this;
         nowStair = newStair;
-        newStair.target = BattleManager.Instance.PlayerUnitList[0];
+        newStair.target = chaseTarget != null ? chaseTarget : BattleManager.Instance.PlayerUnitList[0];
+        FaceTarget(newStair.target);
 
-        StairInfoButton.gameObject.SetActive(true);
-        StairInfoButton.stairName = nowStair.stairName;
-        StairInfoButton.nowStep = 0;
-        StairInfoButton.ButtonSetting();
+        if (StairInfoButton != null)
+        {
+            StairInfoButton.gameObject.SetActive(true);
+            StairInfoButton.stairName = nowStair.stairName;
+            StairInfoButton.nowStep = 0;
+            StairInfoButton.ButtonSetting();
+        }
     }
     public override void TurnStart()
     {
         base.TurnStart();
-        StartCoroutine(Walk());
+
+        if (BattleManager.Instance != null && BattleManager.Instance.beltScroll != null)
+        {
+            chaseTarget = BattleManager.Instance.beltScroll.FindNearestOpponent(this);
+            FaceTarget(chaseTarget);
+        }
+
+        BattleManager.Instance.StartCoroutine(Walk());
     }
 }

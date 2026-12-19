@@ -1,5 +1,6 @@
-using System.Collections;
+ï»¿using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 public class PlayerUnit : Unit
@@ -8,28 +9,62 @@ public class PlayerUnit : Unit
     public List<string> stairHand = new List<string>();
     public List<string> usedStair = new List<string>();
     public List<string> unUsedStair = new List<string>();
+
     public override void TurnStart()
     {
         base.TurnStart();
-        HandDrow();
-        StartCoroutine(Walk());
+        HandDraw();
+        BattleManager.Instance.StartCoroutine(Walk());
     }
     public override void StairSelect()
     {
+        if (GameManager.Instance != null && GameManager.Instance.quickBattle)
+        {
+            Unit nearestTarget = BattleManager.Instance.beltScroll != null
+                ? BattleManager.Instance.beltScroll.FindNearestOpponent(this)
+                : null;
+            if (nearestTarget != null && stairHand.Count > 0)
+            {
+                StairHandManager.Instance.caller = this;
+                StairHandManager.Instance.selectedStair = stairHand[0];
+                StairHandManager.Instance.target = nearestTarget;
+                StairHandManager.Instance.StairSellected();
+                return;
+            }
+        }
+
         BattleManager.Instance.TimeStop();
         StairHandManager.Instance.HandSetting(this);
     }
     public void HandDrow()
     {
+        HandDraw();
+    }
+    public void HandDraw()
+    {
         while (stairHand.Count < INTelligence / 2)
         {
+            if (unUsedStair.Count == 0)
+            {
+                unUsedStair = stairDeck
+                    .Where(stair => !stairHand.Contains(stair) && !usedStair.Contains(stair))
+                    .ToList();
+            }
+
             int unUsedStairCount = unUsedStair.Count;
-            if (unUsedStairCount > 0) { stairHand.Add(unUsedStair[Random.Range(0, unUsedStairCount)]); }
+            if (unUsedStairCount > 0)
+            {
+                int selectedIndex = Random.Range(0, unUsedStairCount);
+                stairHand.Add(unUsedStair[selectedIndex]);
+                unUsedStair.RemoveAt(selectedIndex);
+            }
             else if (HandSuffle())
             {
-                stairHand.Add(unUsedStair[Random.Range(0, unUsedStairCount)]);
+                int selectedIndex = Random.Range(0, unUsedStair.Count);
+                stairHand.Add(unUsedStair[selectedIndex]);
+                unUsedStair.RemoveAt(selectedIndex);
             }
-            else { Debug.Log("¸ğµç ½ºÅ³ »ç¿ë°¡´É"); break; }
+            else { Debug.Log("ëª¨ë“  ìŠ¤í‚¬ ì‚¬ìš©ê°€ëŠ¥"); break; }
         }
     }
     public bool HandSuffle()
@@ -46,25 +81,83 @@ public class PlayerUnit : Unit
 public abstract class Unit : MonoBehaviour
 {
     public int team = 1;
-    public int CONstitution; //Ã¼·Â: ¼öÄ¡*10 ¸¸Å­ ÃÖ´ëÃ¼·Â Á¦°ø
-    public int STRength; //±Ù·Â: ¼öÄ¡*10% ¸¸Å­ ÇÇÇØ·® Á¦°ø
-    public int DEXterity; //¹ÎÃ¸: 10ÀÌ»ó ÀÏ½Ã ÅÏ¸¶´Ù ¼öÄ¡*0.1 ¸¸Å­ Ãß°¡ Çàµ¿ Á¦°ø
-    public int INTelligence; //Áö´É: ¼öÄ¡*0.5 ¸¸Å­ °è´Ü ÆĞ Á¦°ø
-    public float hp; //ÇöÁ¦Ã¼·Â
+    public int CONstitution; //ì²´ë ¥: ìˆ˜ì¹˜*10 ë§Œí¼ ìµœëŒ€ì²´ë ¥ ì œê³µ
+    public int STRength; //ê·¼ë ¥: ìˆ˜ì¹˜*10% ë§Œí¼ í”¼í•´ëŸ‰ ì œê³µ
+    public int DEXterity; //ë¯¼ì²©: 10ì´ìƒ ì¼ì‹œ í„´ë§ˆë‹¤ ìˆ˜ì¹˜*0.1 ë§Œí¼ ì¶”ê°€ í–‰ë™ ì œê³µ
+    public int INTelligence; //ì§€ëŠ¥: ìˆ˜ì¹˜*0.5 ë§Œí¼ ê³„ë‹¨ íŒ¨ ì œê³µ
+    public float hp; //í˜„ì œì²´ë ¥
     public int quickMoveCount = 0;
     public Stair nowStair = null;
     public HpBar hpBar;
     public StairButton StairInfoButton;
     public int bonusActionCount = 0;
+    public float beltMoveDistance = 1.5f;
+    protected BeltScrollManager beltScroll;
+    private float baseScaleX;
     private void Awake()
     {
+        baseScaleX = Mathf.Abs(transform.localScale.x);
         hp = CONstitution * 10;
-        hpBar.unit = this;
-        hpBar.HpBarSetting();
+        if (hpBar != null)
+        {
+            hpBar.unit = this;
+            hpBar.HpBarSetting();
+        }
+    }
+    public void ConfigureBeltScroll(BeltScrollManager manager)
+    {
+        beltScroll = manager;
+        Rigidbody2D body = GetComponent<Rigidbody2D>();
+        if (body != null)
+        {
+            body.gravityScale = 1f;
+            body.constraints |= RigidbodyConstraints2D.FreezeRotation;
+        }
+    }
+    public void MoveOnBeltTurn(Vector2 direction)
+    {
+        MoveOnBeltTurn(direction, beltMoveDistance);
+    }
+    public void MoveOnBeltTurn(Vector2 direction, float distance)
+    {
+        if (direction.sqrMagnitude <= 0f || distance <= 0f)
+        {
+            return;
+        }
+
+        Vector3 nextPosition = transform.position + (Vector3)(direction.normalized * distance);
+        if (beltScroll != null)
+        {
+            nextPosition = beltScroll.ClampToLane(nextPosition);
+        }
+
+        transform.position = nextPosition;
+        FaceDirection(direction.x);
+    }
+    public void FaceTarget(Unit targetUnit)
+    {
+        if (targetUnit == null)
+        {
+            return;
+        }
+
+        FaceDirection(targetUnit.transform.position.x - transform.position.x);
+    }
+    private void FaceDirection(float directionX)
+    {
+        if (Mathf.Abs(directionX) < 0.01f)
+        {
+            return;
+        }
+
+        Vector3 scale = transform.localScale;
+        float facingSign = Mathf.Sign(directionX) * Mathf.Sign(team);
+        scale.x = baseScaleX * facingSign;
+        transform.localScale = scale;
     }
     public virtual void TurnStart()
     {
-        quickMoveCount += DEXterity - 10; //ÀÓ½Ã·Î ±×³É 10³ÑÀ¸¸é 10±ï°í Çàµ¿ÇÏ°Ô ÇØ³ğ ³ªÁß¿¡ ¹öÇÁ ÇüÅÂ·Î ¼öÁ¤
+        quickMoveCount += DEXterity - 10; //ì„ì‹œë¡œ ê·¸ëƒ¥ 10ë„˜ìœ¼ë©´ 10ê¹ê³  í–‰ë™í•˜ê²Œ í•´ë†ˆ ë‚˜ì¤‘ì— ë²„í”„ í˜•íƒœë¡œ ìˆ˜ì •
     }
     public abstract void StairSelect();
     public virtual IEnumerator Walk()
@@ -103,14 +196,18 @@ public abstract class Unit : MonoBehaviour
     }
     public virtual void StairEnd()
     {
-        StairInfoButton.gameObject.SetActive(false);
-        if (quickMoveCount >= 10 || bonusActionCount>0) { StairSelect(); }
+        if (StairInfoButton != null)
+        {
+            StairInfoButton.gameObject.SetActive(false);
+        }
+        if (quickMoveCount >= 10 || bonusActionCount > 0) { StairSelect(); }
     }
     private void OnMouseDown()
     {
         if (StairHandManager.Instance.target == this)
         {
             StairHandManager.Instance.StairSellected();
+            return;
         }
         StairHandManager.Instance.TargetSelect(this);
         if (GameManager.Instance.quickBattle)
@@ -120,7 +217,16 @@ public abstract class Unit : MonoBehaviour
     }
     public void Hit(float damage, Unit attacker)
     {
+        if (attacker == null) return;
+
         hp -= damage * attacker.STRength * 0.1f;
-        hpBar.HpBarSetting();
+        if (hpBar != null)
+        {
+            hpBar.HpBarSetting();
+        }
     }
 }
+
+
+
+

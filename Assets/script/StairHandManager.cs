@@ -1,9 +1,6 @@
-using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using TMPro;
-using Unity.VisualScripting;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 public class StairHandManager : MonoBehaviour
 {
@@ -34,7 +31,7 @@ public class StairHandManager : MonoBehaviour
         HandReset();
         BattleManager.Instance.TimeStop();
         caller = unit;
-        foreach(var stair in unit.stairHand) 
+        foreach (var stair in unit.stairHand)
         {
             StairButton newStairButton = GameObject.Instantiate(stairButton, gameObject.transform).GetComponent<StairButton>();
             newStairButton.stairName = stair;
@@ -44,51 +41,98 @@ public class StairHandManager : MonoBehaviour
     }
     public void HandReset()
     {
-        for(int i=0; i<stairButtons.Count;i++)
+        for (int i = 0; i < stairButtons.Count; i++)
         {
             Destroy(stairButtons[i].gameObject);
         }
         stairButtons.Clear();
     }
-    public void StairSelect(string stair) 
+    public void StairSelect(string stair)
     {
         selectedStair = stair;
         HandReset();
-        targetSelectAnounceText.gameObject.SetActive(true);
+        if (targetSelectAnounceText != null)
+        {
+            targetSelectAnounceText.gameObject.SetActive(true);
+        }
     }
-    public void TargetSelect(Unit unit) 
+    public void TargetSelect(Unit unit)
     {
         if (selectedStair == "")
         {
-            Debug.Log("������ ��ٸ� ����");
+            Debug.Log("지정된 사다리 없음");
             return;
         }
+        if (unit == null)
+        {
+            Debug.LogWarning("선택된 대상이 없습니다.");
+            return;
+        }
+
         target = unit;
-        targetMaker = Instantiate(targetMakerPrefab, target.transform);
+        if (targetMaker != null)
+        {
+            Destroy(targetMaker);
+        }
+        if (targetMakerPrefab != null)
+        {
+            targetMaker = Instantiate(targetMakerPrefab, target.transform);
+        }
     }
-    public void StairSellected() 
+    public void StairSellected()
     {
-        if (selectedStair == "") 
-        { 
-            Debug.Log("������ ��ٸ� ����");
+        if (selectedStair == "")
+        {
+            Debug.Log("지정된 사다리 없음");
             return;
         }
+        if (caller == null)
+        {
+            Debug.LogWarning("계단을 사용할 유닛이 없습니다.");
+            return;
+        }
+        if (target == null)
+        {
+            Debug.LogWarning("계단 대상이 없습니다.");
+            return;
+        }
+
+        caller.FaceTarget(target);
+        target.FaceTarget(caller);
         Debug.Log(selectedStair);
-        BattleManager.Instance.TimeFlow();
-        HandReset();
         Stair newStair = new Stair();
         newStair.stairName = selectedStair;
         newStair.target = target;
         newStair.stepSetting();
+        if (newStair.steps.Count == 0)
+        {
+            Debug.LogWarning($"계단 데이터를 만들 수 없습니다: {selectedStair}");
+            return;
+        }
+
+        BattleManager.Instance.TimeFlow();
+        HandReset();
         newStair.unit = caller;
         caller.nowStair = newStair;
         caller.stairDeck.Remove(selectedStair);
+        caller.stairHand.Remove(selectedStair);
+        caller.usedStair.Add(selectedStair);
         selectedStair = "";
-        Destroy(targetMaker);
+        if (targetMaker != null)
+        {
+            Destroy(targetMaker);
+        }
         target = null;
-        targetSelectAnounceText.gameObject.SetActive(false);
-        caller.StairInfoButton.gameObject.SetActive(true);
-        caller.StairInfoButton.stairName = caller.nowStair.stairName;
-        caller.StairInfoButton.ButtonSetting();
+        if (targetSelectAnounceText != null)
+        {
+            targetSelectAnounceText.gameObject.SetActive(false);
+        }
+        if (caller.StairInfoButton != null)
+        {
+            caller.StairInfoButton.gameObject.SetActive(true);
+            caller.StairInfoButton.stairName = caller.nowStair.stairName;
+            caller.StairInfoButton.nowStep = 0;
+            caller.StairInfoButton.ButtonSetting();
+        }
     }
 }

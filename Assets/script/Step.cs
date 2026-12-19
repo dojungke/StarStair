@@ -1,62 +1,111 @@
-using NUnit.Framework.Constraints;
-using System.Collections;
+﻿using System.Collections;
+using System.Globalization;
 using UnityEngine;
 
 public class Step
 {
     public Stair stair;
     public StepInfo content;
-    public IEnumerator doActions() 
+    public IEnumerator doActions()
     {
         stair.nowStep += 1;
         foreach (StepAction action in content.actions)
         {
-            switch (action.actionType) 
+            switch (action.actionType)
             {
                 case ActionType.Dummy:
-                    yield return new WaitForSeconds(float.Parse(action.value));
+                    if (TryParseFloat(action.value, out float waitSeconds))
+                    {
+                        yield return new WaitForSeconds(waitSeconds);
+                    }
                     break;
                 case ActionType.SingleAttack:
-                    stair.target.Hit(float.Parse(action.value), stair.unit);
+                    if (TryParseFloat(action.value, out float damage))
+                    {
+                        stair.target.Hit(damage, stair.unit);
+                    }
                     break;
                 case ActionType.PlayAnimation:
-                    stair.unit.GetComponent<Animator>().Play(action.value);
+                    Animator animator = stair.unit.GetComponent<Animator>();
+                    if (animator != null)
+                    {
+                        animator.Play(action.value);
+                    }
                     break;
                 case ActionType.Move:
-                    stair.unit.GetComponent<Rigidbody2D>().AddForce(new Vector2(float.Parse(action.value.Split("/")[0]) * stair.unit.team, float.Parse(action.value.Split("/")[1])));
+                    string[] forceValues = action.value.Split("/");
+                    if (forceValues.Length >= 2 &&
+                        TryParseFloat(forceValues[0], out float forceX) &&
+                        TryParseFloat(forceValues[1], out float forceY))
+                    {
+                        Rigidbody2D rigidbody = stair.unit.GetComponent<Rigidbody2D>();
+                        if (rigidbody != null)
+                        {
+                            rigidbody.AddForce(new Vector2(forceX * stair.unit.team, forceY));
+                        }
+                    }
                     break;
             }
         }
     }
-    public virtual void ascend() 
+    public virtual void ascend()
     {
         BattleManager.Instance.StartCoroutine(doActions());
     }
     public void Quick(string condition)
     {
+        if (string.IsNullOrWhiteSpace(condition))
+        {
+            return;
+        }
+
         string[] contents = condition.Split("/");
+        if (contents.Length < 2 || !int.TryParse(contents[1], out int threshold))
+        {
+            Debug.LogWarning($"Invalid quick condition: {condition}");
+            return;
+        }
 
         switch (contents[0])
         {
             case "STR":
-                if (stair.unit.STRength > int.Parse(contents[1]))
+                if (stair.unit.STRength > threshold)
+                {
                     stair.unit.quickMoveCount += 10;
-                    break;
+                }
+                break;
 
             case "HP":
-                if (stair.unit.CONstitution > int.Parse(contents[1]))
+                if (stair.unit.CONstitution > threshold)
+                {
                     stair.unit.quickMoveCount += 10;
+                }
                 break;
 
             case "Dex":
-                if (stair.unit.DEXterity > int.Parse(contents[1]))
+                if (stair.unit.DEXterity > threshold)
+                {
                     stair.unit.quickMoveCount += 10;
+                }
                 break;
 
             case "INT":
-                if (stair.unit.INTelligence > int.Parse(contents[1]))
+                if (stair.unit.INTelligence > threshold)
+                {
                     stair.unit.quickMoveCount += 10;
+                }
                 break;
         }
+    }
+
+    private static bool TryParseFloat(string value, out float result)
+    {
+        if (float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
+        {
+            return true;
+        }
+
+        Debug.LogWarning($"Invalid step action value: {value}");
+        return false;
     }
 }
